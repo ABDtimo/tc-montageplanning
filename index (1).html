@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Montage- & vrachtplanning</title>
+<script src="https://components.connect.trimble.com/trimble-connect-workspace-api/index.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --blue:#0063a3; --blue-d:#004f83; --blue-l:#e6f0f7; --ink:#1d2733; --mut:#6a7885; --line:#dde3e8;
+  --bg:#f5f7f9; --ok:#1e8e3e; --warn:#d97a00; --err:#c62828; --rec:#d32f2f;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:13px/1.4 "Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+header{background:#fff;border-bottom:1px solid var(--line);padding:8px 12px;display:flex;align-items:center;gap:10px}
+header img{max-height:28px;max-width:90px}
+header .t{flex:1;min-width:0}
+header h1{font-size:14px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .p{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:4px;vertical-align:1px}
+.dot.demo{background:var(--warn)}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--line)}
+nav button{flex:1;border:0;background:none;padding:9px 4px;cursor:pointer;border-bottom:2px solid transparent;color:var(--mut);font-weight:600;font-size:12px}
+nav button.on{color:var(--blue);border-bottom-color:var(--blue)}
+nav button .n{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:var(--blue-l);color:var(--blue);font-size:10px;margin-left:3px}
+main{flex:1;overflow:auto;padding:10px 12px 40px}
+section{display:none}
+section.on{display:block}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center}
+.btn{border:1px solid var(--line);background:#fff;border-radius:4px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--blue);color:var(--blue)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:hover{background:var(--blue-d);color:#fff}
+.btn.rec{border-color:var(--rec);color:var(--rec)}
+.btn.rec.on{background:var(--rec);color:#fff;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.75}}
+.btn.sm{padding:2px 6px;font-size:11px}
+.btn.ghost{border-color:transparent;background:none}
+.btn:disabled{opacity:.45;cursor:default}
+.hint{font-size:12px;color:var(--mut);background:#fff;border:1px dashed var(--line);border-radius:4px;padding:8px;margin-bottom:8px}
+.hint.rec{border-color:var(--rec);color:var(--rec);border-style:solid;background:#fff5f5}
+.sum{display:flex;gap:6px;margin-bottom:8px}
+.sum div{flex:1;background:#fff;border:1px solid var(--line);border-radius:4px;padding:5px 7px}
+.sum b{display:block;font-size:15px}
+.sum span{font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.3px}
+.list{background:#fff;border:1px solid var(--line);border-radius:4px}
+.row{display:flex;align-items:center;gap:6px;padding:5px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}
+.row:hover{background:#f8fafc}
+.row.sel{background:var(--blue-l)}
+.row.drag{opacity:.4}
+.row.over{box-shadow:inset 0 2px 0 var(--blue)}
+.row .h{cursor:grab;color:#aab4bd;user-select:none;padding:0 2px}
+.row .nr{min-width:26px;font-weight:700;color:var(--blue);text-align:right}
+.row .m{flex:1;min-width:0}
+.row .m b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .m i{font-style:normal;font-size:11px;color:var(--mut)}
+.row .w{font-size:11px;color:var(--mut);white-space:nowrap;text-align:right}
+.badge{font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px;color:#fff;white-space:nowrap}
+.badge.none{background:#c5ccd3}
+.x{border:0;background:none;color:#b0b9c1;cursor:pointer;font-size:14px;padding:0 3px}
+.x:hover{color:var(--err)}
+.load{background:#fff;border:1px solid var(--line);border-radius:5px;margin-bottom:10px;border-left:5px solid #999}
+.load.bad{border-color:var(--err)}
+.lh{display:flex;align-items:center;gap:6px;padding:7px 8px;flex-wrap:wrap}
+.lh .ttl{font-weight:700;font-size:14px;min-width:34px}
+.lh select,.lh input{border:1px solid var(--line);border-radius:3px;padding:2px 4px;font-size:12px;background:#fff}
+.lh input[type=date]{width:118px}
+.lh input[type=time]{width:72px}
+.lmeta{display:flex;gap:6px;padding:0 8px 6px;flex-wrap:wrap;align-items:center}
+.lmeta input,.lmeta select{border:1px solid var(--line);border-radius:3px;padding:2px 4px;font-size:12px;background:#fff}
+.lmeta input.erp{width:110px;font-weight:600}
+.lnote{margin:0 8px 6px;width:calc(100% - 16px);border:1px solid var(--line);border-radius:3px;padding:4px 6px;font:inherit;font-size:12px;resize:vertical;min-height:28px;background:#fffdf3}
+.dest{font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px;background:#fff3cd;color:#8a5a00}
+#selInfo{display:none;position:sticky;top:-10px;z-index:5;box-shadow:0 2px 8px rgba(0,0,0,.12);background:#fff;border:1px solid var(--blue);border-radius:5px;margin-bottom:10px;font-size:12px}
+#selInfo.on{display:block}
+#selInfo .sh{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;background:var(--blue-l);border-radius:5px 5px 0 0}
+#selInfo .sh b{font-size:14px}
+#selInfo table{width:100%;border-collapse:collapse}
+#selInfo td{padding:3px 8px;border-top:1px solid #f0f2f4;vertical-align:top}
+#selInfo td:first-child{color:var(--mut);width:42%}
+#selInfo .note{margin:4px 8px 8px;padding:5px 7px;background:#fff8e1;border-left:3px solid #f0b400;white-space:pre-wrap}
+.row.missing .m b{color:var(--err)}
+.lstats{display:flex;gap:10px;padding:0 8px 6px;font-size:11px;color:var(--mut);flex-wrap:wrap}
+.meter{height:5px;background:#eef1f4;border-radius:3px;margin:0 8px 6px;overflow:hidden}
+.meter div{height:100%;background:var(--ok)}
+.meter div.hi{background:var(--warn)}
+.meter div.over{background:var(--err)}
+.warns{margin:0 8px 6px;font-size:11px;color:var(--err)}
+.lel{border-top:1px solid var(--line)}
+.lel .row{padding:4px 8px}
+.lel .pos{font-size:10px;color:var(--mut);min-width:34px}
+.lel select{font-size:11px;border:1px solid var(--line);border-radius:3px;padding:1px 2px;background:#fff}
+.lock{cursor:pointer;border:0;background:none;font-size:14px;padding:0 2px}
+.collapse{cursor:pointer;color:var(--mut);border:0;background:none;padding:0 2px;font-size:12px}
+.day{background:#fff;border:1px solid var(--line);border-radius:4px;margin-bottom:8px}
+.day h3{margin:0;font-size:13px;padding:6px 8px;background:#f1f4f7;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+.day table{width:100%;border-collapse:collapse;font-size:12px}
+.day td{padding:4px 8px;border-bottom:1px solid #f0f2f4}
+.day tr:last-child td{border-bottom:0}
+fieldset{border:1px solid var(--line);border-radius:4px;background:#fff;margin:0 0 10px;padding:8px 10px}
+legend{font-weight:700;font-size:12px;padding:0 4px;color:var(--blue)}
+.f{display:flex;align-items:center;gap:8px;margin:4px 0}
+.f label{flex:0 0 46%;font-size:12px;color:var(--mut)}
+.f input,.f select{flex:1;min-width:0;border:1px solid var(--line);border-radius:3px;padding:3px 5px;background:#fff}
+.f input[type=checkbox]{flex:0 0 auto}
+table.ed{width:100%;border-collapse:collapse;font-size:11px}
+table.ed th{text-align:left;color:var(--mut);font-weight:600;padding:2px}
+table.ed td{padding:2px}
+table.ed input,table.ed select{width:100%;border:1px solid var(--line);border-radius:3px;padding:2px 3px;font-size:11px;background:#fff}
+.wd{display:flex;gap:4px;flex-wrap:wrap}
+.wd label{flex:0 0 auto;font-size:11px;display:flex;gap:2px;align-items:center;color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px;font-size:11px;margin:6px 0}
+.legend span{display:flex;align-items:center;gap:3px}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+#toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:#1d2733;color:#fff;padding:7px 12px;border-radius:4px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;z-index:50}
+#toast.on{opacity:.95}
+#modal{position:fixed;inset:0;background:rgba(20,30,40,.4);display:none;align-items:center;justify-content:center;z-index:40}
+#modal.on{display:flex}
+#modal .box{background:#fff;border-radius:6px;padding:14px;max-width:320px;width:90%}
+#modal .box p{margin:0 0 12px}
+#modal .box .bar{justify-content:flex-end;margin:0}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.75);display:none;align-items:center;justify-content:center;z-index:45;font-weight:600;color:var(--blue);text-align:center;padding:20px}
+#busy.on{display:flex}
+.empty{padding:16px;text-align:center;color:var(--mut);font-size:12px}
+.tog{display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap}
+small.mut{color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <img id="logo" alt="" style="display:none">
+  <div class="t">
+    <h1>Montage- & vrachtplanning</h1>
+    <div class="p"><span class="dot" id="conn"></span><span id="proj">Verbinden…</span></div>
+  </div>
+  <label class="tog" title="Kleur de elementen in de 3D-viewer"><input type="checkbox" id="colOn"> Kleuren</label>
+</header>
+<nav>
+  <button data-tab="seq" class="on">Montage<span class="n" id="nSeq">0</span></button>
+  <button data-tab="loads">Vrachten<span class="n" id="nLoads">0</span></button>
+  <button data-tab="plan">Planning</button>
+  <button data-tab="set">⚙</button>
+</nav>
+<main>
+  <div id="selInfo"></div>
+  <!-- MONTAGEVOLGORDE -->
+  <section id="tab-seq" class="on">
+    <div class="bar">
+      <button class="btn rec" id="btnRec" title="Klik elementen in de viewer één voor één aan: elk element krijgt het volgende montagenummer">● Opnemen</button>
+      <button class="btn" id="btnAddSel" title="Voeg de huidige selectie toe (gesorteerd volgens de sorteerregel)">+ Selectie</button>
+      <select class="btn" id="sortMode" title="Volgorde waarin een groepsselectie wordt toegevoegd">
+        <option value="none">Sortering: klikvolgorde</option>
+        <option value="x">Sortering: X ↑</option>
+        <option value="-x">Sortering: X ↓</option>
+        <option value="y">Sortering: Y ↑</option>
+        <option value="-y">Sortering: Y ↓</option>
+        <option value="zx">Sortering: verdiep → X</option>
+        <option value="zy">Sortering: verdiep → Y</option>
+        <option value="num">Sortering: elementnummer</option>
+      </select>
+    </div>
+    <div class="hint" id="seqHint">Klik <b>● Opnemen</b> en selecteer de wanden in de 3D-viewer in de volgorde waarin ze gemonteerd worden. Of selecteer een groep en klik <b>+ Selectie</b>. Sleep rijen om de volgorde aan te passen.</div>
+    <div class="sum" id="seqSum"></div>
+    <div class="list" id="seqList"></div>
+    <div class="bar" style="margin-top:8px">
+      <button class="btn" id="btnRefresh" title="Na een nieuwe IFC-versie: elementen opnieuw koppelen via hun GUID en gewicht/maten bijwerken">Modelgegevens vernieuwen</button>
+      <button class="btn" id="btnScan" title="Zoek alle elementen in het model die aan de filter voldoen maar nog niet in de montagevolgorde staan">Controle: niet-geplande elementen</button>
+      <button class="btn" id="btnSelUnplanned" style="display:none">Selecteer in viewer</button>
+      <button class="btn" id="btnAddUnplanned" style="display:none">Achteraan toevoegen</button>
+    </div>
+    <div id="scanRes" class="hint" style="display:none"></div>
+  </section>
+
+  <!-- VRACHTEN -->
+  <section id="tab-loads">
+    <div class="bar">
+      <button class="btn pri" id="btnGen" title="Verdeel de montagevolgorde over vrachten volgens de transportvoorwaarden. Vergrendelde vrachten blijven behouden.">Vrachten genereren</button>
+      <button class="btn" id="btnSched" title="Ken leverdata en -uren opnieuw toe volgens de planningsinstellingen">Data herberekenen</button>
+      <button class="btn" id="btnCollapse">In-/uitklappen</button>
+    </div>
+    <div class="sum" id="loadSum"></div>
+    <div id="unassigned"></div>
+    <div id="loadList"></div>
+  </section>
+
+  <!-- PLANNING / EXPORT -->
+  <section id="tab-plan">
+    <fieldset>
+      <legend>Export</legend>
+      <div class="bar">
+        <button class="btn pri" id="btnPdf">PDF vrachtbrieven</button>
+        <button class="btn" id="btnPdfSum">PDF overzicht</button>
+        <button class="btn" id="btnXlsx">Excel (productieplanning)</button>
+      </div>
+      <label class="tog"><input type="checkbox" id="pdfSnap"> 3D-beeld per vracht in de PDF (duurt wat langer)</label>
+      <div style="height:6px"></div>
+      <div class="bar">
+        <button class="btn" id="btnJsonOut" title="Bewaar de volledige planning als bestand, bv. om in Trimble Connect te zetten of te delen">Planning opslaan (.json)</button>
+        <button class="btn" id="btnJsonIn">Planning openen…</button>
+        <input type="file" id="fileIn" accept=".json" style="display:none">
+      </div>
+      <small class="mut">De planning wordt automatisch in deze browser bewaard per project. Met “Planning opslaan” deel je ze met collega’s.</small>
+    </fieldset>
+    <div id="dayList"></div>
+  </section>
+
+  <!-- INSTELLINGEN -->
+  <section id="tab-set">
+    <fieldset>
+      <legend>Planning</legend>
+      <div class="f"><label>Eerste leverdag</label><input type="date" data-s="startDate"></div>
+      <div class="f"><label>Vrachten per dag</label><input type="number" min="1" data-s="loadsPerDay"></div>
+      <div class="f"><label>Eerste levering (uur)</label><input type="time" data-s="firstTime"></div>
+      <div class="f"><label>Interval tussen vrachten (min)</label><input type="number" min="0" step="15" data-s="intervalMin"></div>
+      <div class="f"><label>Werkdagen</label><div class="wd" id="wdBox"></div></div>
+      <div class="f"><label>Feestdagen / verlof (JJJJ-MM-DD, komma)</label><input type="text" data-s="holidays" placeholder="2026-12-25, 2027-01-01"></div>
+      <div class="f"><label>Ontkist & laadklaar … werkdagen vóór levering</label><input type="number" min="0" data-s="prodBufferDays"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Transportmiddelen (voorwaarden per vracht)</legend>
+      <table class="ed" id="truckTbl"></table>
+      <div class="bar" style="margin-top:6px">
+        <button class="btn sm" id="btnAddTruck">+ Type</button>
+        <span class="f" style="margin:0;flex:1"><label style="flex:0 0 auto">Standaard</label><select data-s="defaultTruck" id="defTruck"></select></span>
+      </div>
+      <small class="mut">Gewicht in ton, maten in meter. Stapeldikte = som van de wanddiktes in het rek/op de bok. Kies "A-bok" om de elementen links/rechts te verdelen in evenwicht. Past een element niet op het standaardtype, dan wordt het volgende type in de lijst gebruikt (zet uitzonderlijk transport dus onderaan).</small>
+    </fieldset>
+    <fieldset>
+      <legend>Welke elementen (filter)</legend>
+      <div class="f"><label>Filter actief</label><input type="checkbox" data-s="filterOn"></div>
+      <div class="f"><label>Modelnaam bevat (leeg = alle)</label><input type="text" data-s="modelFilter"></div>
+      <table class="ed" id="filterTbl"></table>
+      <button class="btn sm" id="btnAddFilter" style="margin-top:6px">+ Regel</button>
+    </fieldset>
+    <fieldset>
+      <legend>Eigenschappen (IFC / UDA)</legend>
+      <div class="f"><label>Elementnummer</label><input type="text" data-s="pNumber"></div>
+      <div class="f"><label>Naam / omschrijving</label><input type="text" data-s="pName"></div>
+      <div class="f"><label>Gewicht</label><input type="text" data-s="pWeight"></div>
+      <div class="f"><label>Lengte</label><input type="text" data-s="pLength"></div>
+      <div class="f"><label>Hoogte</label><input type="text" data-s="pHeight"></div>
+      <div class="f"><label>Dikte (breedte)</label><input type="text" data-s="pWidth"></div>
+      <div class="f"><label>Eenheid gewicht</label><select data-s="unitW"><option value="kg">kg</option><option value="t">ton</option></select></div>
+      <div class="f"><label>Eenheid maten</label><select data-s="unitL"><option value="mm">mm</option><option value="m">m</option></select></div>
+      <small class="mut">Ontbreekt een maat, dan wordt ze uit de omhullende doos in het model gehaald.</small>
+    </fieldset>
+    <fieldset>
+      <legend>Weergave</legend>
+      <div class="f"><label>Kleuren volgens</label><select data-s="colorMode"><option value="load">Vracht</option><option value="day">Leverdag</option><option value="seq">Montagevolgorde (verloop)</option></select></div>
+      <div class="f"><label>Niet-geplande elementen</label><select data-s="ghostOthers"><option value="keep">Ongewijzigd laten</option><option value="grey">Grijs</option><option value="hide">Verbergen</option></select></div>
+      <div class="f"><label>Bestemmingen (komma; eerste = standaard)</label><input type="text" id="destIn"></div>
+      <div class="f"><label>Logo (URL)</label><input type="text" data-s="logoUrl" placeholder="https://…/logo.png"></div>
+    </fieldset>
+    <div class="bar">
+      <button class="btn" id="btnResetSet">Standaardinstellingen</button>
+      <button class="btn" id="btnClearPlan" style="color:var(--err)">Planning wissen</button>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+<div id="busy"></div>
+<div id="modal"><div class="box"><p id="mTxt"></p><div class="bar"><button class="btn" id="mNo">Annuleren</button><button class="btn pri" id="mYes">OK</button></div></div></div>
+
+<script>
+/* =====================================================================
+   Montage- & vrachtplanning — Trimble Connect 3D-viewer extensie
+   ===================================================================== */
+const PALETTE = ['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#17becf','#bcbd22','#3949ab','#00897b','#f4511e','#6d4c41','#c0ca33','#5e35b1','#039be5'];
+const DAYS = ['zo','ma','di','wo','do','vr','za'];
+
+const DEFAULTS = {
+  startDate: isoDate(nextWorkday(new Date())),
+  loadsPerDay: 4, firstTime: '07:00', intervalMin: 90,
+  workDays: [1,2,3,4,5], holidays: '', prodBufferDays: 1,
+  defaultTruck: 'bl',
+  trucks: [
+    {id:'bl', name:'Binnenlader', maxT:24, maxL:9.5, maxH:3.7, maxStack:1.8, maxN:14, rack:'rek'},
+    {id:'ab', name:'Oplegger + A-bok', maxT:27, maxL:13.6, maxH:3.0, maxStack:2.0, maxN:16, rack:'abok'},
+    {id:'ux', name:'Uitzonderlijk', maxT:40, maxL:16, maxH:4.2, maxStack:2.4, maxN:20, rack:'rek'}
+  ],
+  filterOn: true, modelFilter: '',
+  filters: [
+    {prop:'Kwaliteit', op:'starts', val:'CONCRETE/C'},
+    {prop:'04a. Type', op:'eq', val:'Prefab'}
+  ],
+  pNumber:'02a. Number', pName:'01. Name', pWeight:'08. Weight', pLength:'05b. Length', pHeight:'05d. Height', pWidth:'05c. Width',
+  unitW:'kg', unitL:'mm',
+  colorMode:'load', ghostOthers:'keep', logoUrl:'', colorsOn:false,
+  destinations:['Werf','Stockage fabriek','Tussenopslag','Afhaling klant','Andere']
+};
+
+let api = null, DEMO = false, project = {id:'demo', name:'Demo-project'};
+let S = freshState();
+let recording = false, ignoreSel = 0, viewerSel = new Set(), collapsed = new Set(), allCollapsed = false;
+let unplanned = [];
+
+function freshState(){ return {v:1, settings: clone(DEFAULTS), elements:{}, sequence:[], loads:[]}; }
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------------- helpers ---------------- */
+function isoDate(d){ const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
+function parseIso(s){ const [y,m,d]=(s||'').split('-').map(Number); return y? new Date(y,m-1,d) : null; }
+function nextWorkday(d){ d=new Date(d); d.setDate(d.getDate()+1); while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()+1); return d; }
+function isWork(d){ const s=S.settings; if(!s.workDays.includes(d.getDay())) return false; return !holidaySet().has(isoDate(d)); }
+function holidaySet(){ return new Set((S.settings.holidays||'').split(/[,;\s]+/).filter(Boolean)); }
+function addWorkdays(d, n){ d=new Date(d); const step=n<0?-1:1; let k=Math.abs(n); while(k>0){ d.setDate(d.getDate()+step); if(isWork(d)) k--; } return d; }
+function firstWorkOnOrAfter(d){ d=new Date(d); let g=0; while(!isWork(d) && g++<400) d.setDate(d.getDate()+1); return d; }
+function fmtDate(s){ const d=parseIso(s); return d? DAYS[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear() : '–'; }
+function addMin(t, m){ const [h,mi]=(t||'07:00').split(':').map(Number); const x=h*60+mi+m; return String(Math.floor(x/60)%24).padStart(2,'0')+':'+String(x%60).padStart(2,'0'); }
+function num(v){ if(v==null||v==='') return null; if(typeof v==='number') return v; const m=String(v).replace(',', '.').match(/-?\d+(\.\d+)?/); return m? parseFloat(m[0]) : null; }
+const t1 = kg => (kg/1000).toFixed(1).replace('.', ',');
+const m2 = mm => mm ? (mm/1000).toFixed(2).replace('.', ',') : '–';
+function toast(msg, ms=2600){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'), ms); }
+function busy(msg){ const b=$('busy'); if(msg){ b.textContent=msg; b.classList.add('on'); } else b.classList.remove('on'); }
+function ask(msg){ return new Promise(res=>{ $('mTxt').textContent=msg; $('modal').classList.add('on'); $('mYes').onclick=()=>{ $('modal').classList.remove('on'); res(true); }; $('mNo').onclick=()=>{ $('modal').classList.remove('on'); res(false); }; }); }
+const sleep = ms => new Promise(r=>setTimeout(r, ms));
+function truck(id){ return S.settings.trucks.find(t=>t.id===id) || S.settings.trucks[0]; }
+function loadColor(i){ return PALETTE[i % PALETTE.length]; }
+function seqIndex(){ const m=new Map(); S.sequence.forEach((k,i)=>m.set(k,i+1)); return m; }
+function loadOf(){ const m=new Map(); S.loads.forEach(l=>l.keys.forEach(k=>m.set(k,l))); return m; }
+
+/* ---------------- persistence ---------------- */
+function storeKey(){ return 'tc-montageplan:'+project.id; }
+let saveT;
+function save(){ clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem(storeKey(), JSON.stringify(S)); }catch(e){} }, 300); }
+function loadStored(){
+  try{
+    const raw=localStorage.getItem(storeKey()); if(!raw) return;
+    const st=JSON.parse(raw); S=Object.assign(freshState(), st); S.settings=Object.assign(clone(DEFAULTS), st.settings||{});
+  }catch(e){}
+}
+
+/* ---------------- Trimble Connect connection ---------------- */
+async function connect(){
+  const inFrame = window.parent && window.parent!==window;
+  if(!inFrame || typeof TrimbleConnectWorkspace==='undefined'){ return startDemo(); }
+  try{
+    api = await TrimbleConnectWorkspace.connect(window.parent, onEvent, 30000);
+    try{ const p = api.project.getProject ? await api.project.getProject() : await api.project.getCurrentProject(); if(p) project={id:p.id, name:p.name}; }catch(e){}
+    $('proj').textContent = project.name; $('conn').className='dot';
+    loadStored(); await relinkRuntimeIds();
+    renderAll();
+  }catch(e){ console.warn(e); startDemo(); }
+}
+function onEvent(ev, data){
+  if(ev==='viewer.onSelectionChanged'){ onSelection(data && data.data!==undefined ? data.data : data); }
+  if(ev==='viewer.onModelStateChanged' || ev==='viewer.onModelReset'){ setTimeout(relinkRuntimeIds, 800); }
+}
+
+/* Runtime-ID's veranderen bij een nieuwe modelversie → we bewaren de IFC GUID en zoeken opnieuw op. */
+async function relinkRuntimeIds(){
+  if(!api) return {found:0, missing:0};
+  let models=[]; try{ models=(await api.viewer.getModels('loaded'))||[]; }catch(e){ try{ models=(await api.viewer.getModels())||[]; }catch(x){} }
+  const modelIds=[...new Set(models.map(m=>m.id))];
+  const els=Object.values(S.elements).filter(e=>e.guid);
+  let found=0;
+  els.forEach(e=>{ e._ok=false; });
+  // eerst in het eigen model zoeken, daarna (bv. als het model opnieuw werd opgeladen als nieuw bestand) in alle geladen modellen
+  const tries=[...new Set(els.map(e=>e.modelId))].concat(modelIds);
+  for(const mid of [...new Set(tries)]){
+    const todo=els.filter(e=>!e._ok); if(!todo.length) break;
+    try{
+      const rids=await api.viewer.convertToObjectRuntimeIds(mid, todo.map(e=>e.guid));
+      todo.forEach((e,i)=>{ const r=rids&&rids[i]; if(r!=null && r!==-1 && r!==0){ e.rid=r; e.modelId=mid; e._ok=true; found++; } });
+    }catch(e){}
+  }
+  let missing=0;
+  els.forEach(e=>{ if(models.length){ e.missing=!e._ok; if(e.missing) missing++; } delete e._ok; });
+  save(); renderAll();
+  if($('colOn').checked) colorize();
+  return {found, missing};
+}
+async function refreshElements(){
+  if(DEMO){ toast('Demo-modus: geen model'); return; }
+  busy('Elementen opnieuw koppelen…');
+  const {missing}=await relinkRuntimeIds();
+  const by={}; Object.values(S.elements).forEach(e=>{ if(!e.missing && e.rid!=null) (by[e.modelId]=by[e.modelId]||[]).push(e); });
+  let changed=[];
+  const filterWas=S.settings.filterOn; S.settings.filterOn=false; // reeds geplande elementen altijd bijwerken
+  try{
+    for(const [mid, list] of Object.entries(by)){
+      busy('Gegevens bijwerken… ('+list.length+' elementen)');
+      const recs=await readObjects(mid, list.map(e=>e.rid));
+      recs.forEach(r=>{
+        const e=S.elements[r.key]; if(!e) return;
+        const diff=['number','kg','L','H','W'].some(f=>f==='number'? e[f]!==r[f] : Math.abs((e[f]||0)-(r[f]||0))>1);
+        if(diff) changed.push(r.number);
+        Object.assign(e, {number:r.number, name:r.name, kg:r.kg, L:r.L, H:r.H, W:r.W, c:r.c, changed:diff||e.changed});
+      });
+    }
+  } finally { S.settings.filterOn=filterWas; }
+  busy(); save(); renderAll();
+  toast((missing? missing+' element(en) niet meer gevonden (rood) · ':'')+(changed.length? changed.length+' gewijzigd: '+changed.slice(0,6).join(', ') : 'geen wijzigingen in gewicht/maten'), 5000);
+}
+
+/* ---------------- element reading ---------------- */
+function flatProps(op){
+  const map={};
+  (op.properties||[]).forEach(ps=>{
+    const setName = ps.set || ps.name || '';
+    (ps.properties||[]).forEach(p=>{
+      const k=String(p.name||'').trim().toLowerCase();
+      if(!(k in map)) map[k]=p.value;
+      map[(setName+'.'+k).toLowerCase()]=p.value;
+    });
+  });
+  return map;
+}
+function getP(map, name){
+  if(!name) return undefined;
+  const k=name.trim().toLowerCase();
+  if(k in map) return map[k];
+  const hit=Object.keys(map).find(x=>x.endsWith('.'+k));
+  return hit? map[hit] : undefined;
+}
+function passFilter(map){
+  const s=S.settings; if(!s.filterOn) return true;
+  return s.filters.every(f=>{
+    if(!f.prop) return true;
+    const v=String(getP(map,f.prop) ?? '').trim().toLowerCase(), w=String(f.val||'').trim().toLowerCase();
+    switch(f.op){
+      case 'eq': return v===w; case 'neq': return v!==w;
+      case 'starts': return v.startsWith(w); case 'contains': return v.includes(w);
+      case 'ncontains': return !v.includes(w); case 'exists': return v!=='';
+    }
+    return true;
+  });
+}
+async function modelAllowed(modelId){
+  const f=(S.settings.modelFilter||'').trim().toLowerCase(); if(!f) return true;
+  try{ const ms=await api.viewer.getModels(); const m=(ms||[]).find(x=>x.id===modelId); return !m || String(m.name||'').toLowerCase().includes(f); }catch(e){ return true; }
+}
+/* Leest objecten in, filtert volgens de regels en geeft element-records terug in de gegeven volgorde. */
+async function readObjects(modelId, rids){
+  const s=S.settings, out=[];
+  if(!(await modelAllowed(modelId))) return out;
+  const fW = s.unitW==='t'?1000:1, fL = s.unitL==='m'?1000:1;
+  for(let i=0;i<rids.length;i+=200){
+    const chunk=rids.slice(i,i+200);
+    let props=[], guids=[], boxes=[];
+    try{ props = await api.viewer.getObjectProperties(modelId, chunk); }catch(e){ console.warn(e); }
+    try{ guids = await api.viewer.convertToObjectIds(modelId, chunk); }catch(e){}
+    try{ boxes = await api.viewer.getObjectBoundingBoxes(modelId, chunk); }catch(e){}
+    const pById=new Map((props||[]).map(p=>[p.id,p])), bById=new Map((boxes||[]).map(b=>[b.id,b.boundingBox||b]));
+    chunk.forEach((rid,j)=>{
+      const op=pById.get(rid); if(!op) return;
+      const map=flatProps(op);
+      if(!passFilter(map)) return;
+      const number=getP(map,s.pNumber);
+      if(number==null || number==='') return;
+      const bb=bById.get(rid);
+      let L=num(getP(map,s.pLength)), H=num(getP(map,s.pHeight)), W=num(getP(map,s.pWidth));
+      L=L!=null?L*fL:null; H=H!=null?H*fL:null; W=W!=null?W*fL:null;
+      if(bb && bb.min && bb.max && (L==null||H==null||W==null)){
+        // omhullende doos (model in m of mm → genormaliseerd naar mm)
+        let dx=Math.abs(bb.max.x-bb.min.x), dy=Math.abs(bb.max.y-bb.min.y), dz=Math.abs(bb.max.z-bb.min.z);
+        const k=Math.max(dx,dy,dz)<200?1000:1; dx*=k; dy*=k; dz*=k;
+        if(H==null) H=dz; if(L==null) L=Math.max(dx,dy); if(W==null) W=Math.min(dx,dy);
+      }
+      const key = (guids&&guids[j]) ? guids[j] : modelId+':'+rid;
+      out.push({ key, modelId, rid, guid: guids&&guids[j]||null, number:String(number), name:String(getP(map,s.pName)??''),
+        kg: (num(getP(map,s.pWeight))||0)*fW, L:L||0, H:H||0, W:W||0,
+        c: bb&&bb.min ? {x:(bb.min.x+bb.max.x)/2, y:(bb.min.y+bb.max.y)/2, z:bb.min.z} : null });
+    });
+  }
+  return out;
+}
+function sortRecords(recs){
+  const m=$('sortMode').value; if(m==='none') return recs;
+  const g=(r,a)=>r.c?r.c[a]:0, zb=r=>Math.round(g(r,'z')/ (Math.abs(g(r,'z'))>200?1000:1) * 2)/2; // verdiepen ~0.5 m
+  const cmp={
+    'x':(a,b)=>g(a,'x')-g(b,'x'), '-x':(a,b)=>g(b,'x')-g(a,'x'),
+    'y':(a,b)=>g(a,'y')-g(b,'y'), '-y':(a,b)=>g(b,'y')-g(a,'y'),
+    'zx':(a,b)=>zb(a)-zb(b)||g(a,'x')-g(b,'x'), 'zy':(a,b)=>zb(a)-zb(b)||g(a,'y')-g(b,'y'),
+    'num':(a,b)=>a.number.localeCompare(b.number,'nl',{numeric:true})
+  }[m];
+  return cmp? recs.slice().sort(cmp) : recs;
+}
+async function readSelection(sel){
+  let all=[];
+  for(const mo of (sel||[])){
+    const ids = mo.objectRuntimeIds || (mo.objects||[]).map(o=>o.id) || [];
+    if(ids.length) all = all.concat(await readObjects(mo.modelId, ids));
+  }
+  return all;
+}
+function addRecords(recs){
+  let added=0, dup=[];
+  const inSeq=new Set(S.sequence);
+  recs.forEach(r=>{
+    S.elements[r.key]=Object.assign(S.elements[r.key]||{}, r);
+    if(inSeq.has(r.key)){ dup.push(r.number); return; }
+    S.sequence.push(r.key); inSeq.add(r.key); added++;
+  });
+  save(); renderAll();
+  return {added, dup};
+}
+
+/* ---------------- selection / sequencer ---------------- */
+let lastSelRecs=[];
+async function onSelection(sel){
+  if(ignoreSel>0){ ignoreSel--; return; }
+  if(DEMO) return;
+  const recs = await readSelection(sel);
+  lastSelRecs = recs;
+  viewerSel = new Set(recs.map(r=>r.key));
+  if(recording && recs.length){
+    const r = addRecords(sortRecords(recs));
+    if(r.added) toast(r.added===1? '#'+S.sequence.length+'  '+recs[recs.length-1].number : r.added+' elementen toegevoegd (t.e.m. #'+S.sequence.length+')', 1400);
+    else if(r.dup.length) toast(r.dup.join(', ')+' staat al in de volgorde (#'+seqIndex().get(recs[0].key)+')', 1800);
+  }
+  renderSeq(); renderLoads(); renderSelInfo();
+  const first=[...viewerSel][0]; if(first){ const el=document.querySelector('[data-key="'+CSS.escape(first)+'"]'); if(el) el.scrollIntoView({block:'nearest'}); }
+}
+async function addCurrentSelection(){
+  if(DEMO){ toast('Demo-modus: geen viewer'); return; }
+  const sel = await api.viewer.getSelection();
+  const recs = await readSelection(sel);
+  if(!recs.length){ toast('Geen geldige elementen in de selectie (check de filter)'); return; }
+  const r=addRecords(sortRecords(recs));
+  toast(r.added+' toegevoegd'+(r.dup.length? ', '+r.dup.length+' stonden er al':''));
+}
+function selector(keys){
+  const by={};
+  keys.forEach(k=>{ const e=S.elements[k]; if(e&&e.rid!=null) (by[e.modelId]=by[e.modelId]||[]).push(e.rid); });
+  return { modelObjectIds: Object.entries(by).map(([modelId,objectRuntimeIds])=>({modelId, objectRuntimeIds})) };
+}
+async function selectInViewer(keys){
+  if(api){ ignoreSel++;
+    try{ await api.viewer.setSelection(selector(keys), 'set'); }catch(e){ ignoreSel=0; } }
+  viewerSel=new Set(keys); lastSelRecs=[]; renderSeq(); renderLoads(); renderSelInfo();
+}
+async function zoomTo(keys){ if(!api) return; try{ await api.viewer.setCamera(selector(keys), {animationTime:400}); }catch(e){} }
+async function isolate(keys){
+  if(!api) return;
+  try{ await api.viewer.setObjectState(undefined, {visible:false}); await api.viewer.setObjectState(selector(keys), {visible:true}); }catch(e){}
+}
+async function showAll(){ if(!api) return; try{ await api.viewer.setObjectState(undefined, {visible:'reset'}); }catch(e){} if($('colOn').checked) colorize(); }
+
+/* ---------------- colouring ---------------- */
+function colorGroups(){
+  const s=S.settings, groups=[];
+  if(s.colorMode==='seq'){
+    const n=S.sequence.length;
+    S.sequence.forEach((k,i)=>{ const t=n>1?i/(n-1):0; groups.push({color:grad(t), keys:[k]}); });
+  } else if(s.colorMode==='day'){
+    const days=[...new Set(S.loads.map(l=>l.date))].sort();
+    days.forEach((d,i)=>groups.push({color:loadColor(i), keys:S.loads.filter(l=>l.date===d).flatMap(l=>l.keys)}));
+  } else {
+    S.loads.forEach((l,i)=>groups.push({color:loadColor(i), keys:l.keys}));
+    const lo=loadOf(), rest=S.sequence.filter(k=>!lo.has(k));
+    if(rest.length) groups.push({color:'#9e9e9e', keys:rest});
+  }
+  return groups;
+}
+function grad(t){ // blauw → groen → oranje → rood
+  const st=[[33,102,172],[44,160,44],[255,152,0],[211,47,47]], p=t*(st.length-1), i=Math.min(Math.floor(p),st.length-2), f=p-i;
+  const c=st[i].map((v,j)=>Math.round(v+(st[i+1][j]-v)*f)); return '#'+c.map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+let colT;
+function colorize(){ clearTimeout(colT); colT=setTimeout(doColorize, 250); }
+async function doColorize(){
+  if(!api) return;
+  try{
+    await api.viewer.setObjectState(undefined, {color:'reset', visible:'reset'});
+    if(!$('colOn').checked) return;
+    const g=S.settings.ghostOthers;
+    if(g==='grey') await api.viewer.setObjectState(undefined, {color:'#d8dde2'});
+    if(g==='hide') await api.viewer.setObjectState(undefined, {visible:false});
+    for(const gr of colorGroups()){
+      if(!gr.keys.length) continue;
+      const st={color:gr.color}; if(g==='hide') st.visible=true;
+      await api.viewer.setObjectState(selector(gr.keys), st);
+    }
+  }catch(e){ console.warn('kleuren', e); }
+}
+
+/* ---------------- load generation ---------------- */
+function fitsTruck(e, t){ return e.L<=t.maxL*1000+1 && e.H<=t.maxH*1000+1 && e.kg<=t.maxT*1000 && e.W<=t.maxStack*1000+1; }
+function truckPrefs(){ const d=truck(S.settings.defaultTruck); return [d].concat(S.settings.trucks.filter(t=>t!==d)); }
+function chooseTruck(e){
+  const alt=truckPrefs().find(t=>fitsTruck(e,t));
+  return alt? alt.id : S.settings.defaultTruck;
+}
+function canAdd(load, e){
+  const t=truck(load.truck), st=loadStats(load);
+  return fitsTruck(e,t) && st.kg+e.kg<=t.maxT*1000 && st.n+1<=t.maxN && st.stack+e.W<=t.maxStack*1000+1;
+}
+function loadStats(l){
+  let kg=0, stack=0, maxL=0, maxH=0;
+  l.keys.forEach(k=>{ const e=S.elements[k]; if(!e) return; kg+=e.kg; stack+=e.W; maxL=Math.max(maxL,e.L); maxH=Math.max(maxH,e.H); });
+  return {kg, stack, maxL, maxH, n:l.keys.length};
+}
+function loadWarnings(l){
+  const t=truck(l.truck), s=loadStats(l), w=[];
+  if(s.kg>t.maxT*1000) w.push('te zwaar ('+t1(s.kg)+' t > '+t.maxT+' t)');
+  if(s.n>t.maxN) w.push('te veel elementen ('+s.n+' > '+t.maxN+')');
+  if(s.stack>t.maxStack*1000+1) w.push('stapeldikte '+m2(s.stack)+' m > '+t.maxStack+' m');
+  if(s.maxL>t.maxL*1000+1) w.push('element te lang ('+m2(s.maxL)+' m > '+t.maxL+' m)');
+  if(s.maxH>t.maxH*1000+1) w.push('element te hoog ('+m2(s.maxH)+' m > '+t.maxH+' m)');
+  return w;
+}
+async function generateLoads(){
+  if(!S.sequence.length){ toast('Eerst een montagevolgorde maken'); return; }
+  const hasManual=S.loads.some(l=>!l.locked && l.manual);
+  if(hasManual && !(await ask('Niet-vergrendelde vrachten met handmatige aanpassingen worden opnieuw berekend. Doorgaan? (Vergrendel 🔒 vrachten die je wil behouden.)'))) return;
+  const locked=S.loads.filter(l=>l.locked), lk=new Set(locked.flatMap(l=>l.keys));
+  const fresh=[]; let cur=null;
+  S.sequence.forEach(k=>{
+    if(lk.has(k)) return;
+    const e=S.elements[k]; if(!e) return;
+    if(cur && !canAdd(cur,e) && !fitsTruck(e, truck(cur.truck))){
+      // element past niet op dit type (maat): probeer de hele vracht naar een ander type te zetten dat alles draagt
+      const alt=truckPrefs().find(t=>t.id!==cur.truck && canAdd(Object.assign({}, cur, {truck:t.id}), e));
+      if(alt) cur.truck=alt.id;
+    }
+    if(!cur || !canAdd(cur,e)){ cur={id:'L'+Date.now().toString(36)+fresh.length, truck:chooseTruck(e), keys:[], date:'', time:'', locked:false}; fresh.push(cur); }
+    cur.keys.push(k);
+  });
+  S.loads=locked.concat(fresh);
+  orderLoads(); schedule(); save(); renderAll();
+  toast(S.loads.length+' vrachten'); if($('colOn').checked) colorize();
+}
+function orderLoads(){
+  const si=seqIndex();
+  S.loads.forEach(l=>l.keys.sort((a,b)=>(si.get(a)||1e9)-(si.get(b)||1e9)));
+  S.loads=S.loads.filter(l=>l.keys.length);
+  S.loads.sort((a,b)=>(si.get(a.keys[0])||1e9)-(si.get(b.keys[0])||1e9));
+}
+function schedule(){
+  const s=S.settings;
+  let d=firstWorkOnOrAfter(parseIso(s.startDate)||new Date()), slot=0;
+  S.loads.forEach(l=>{
+    if(l.locked && l.date) return;
+    if(slot>=s.loadsPerDay){ d=addWorkdays(d,1); slot=0; }
+    l.date=isoDate(d); l.time=addMin(s.firstTime, slot*Number(s.intervalMin||0)); slot++;
+  });
+}
+function prodDate(l){ const d=parseIso(l.date); return d? isoDate(addWorkdays(d, -Number(S.settings.prodBufferDays||0))) : ''; }
+
+/* Laadvolgorde: eerst gemonteerd = laatst geladen (buitenste). Bij A-bok: verdelen links/rechts in evenwicht. */
+function loadLayout(l){
+  const t=truck(l.truck), si=seqIndex();
+  const keys=l.keys.slice().sort((a,b)=>si.get(a)-si.get(b));
+  const res=new Map(), rev=keys.slice().reverse();
+  if(t.rack==='abok'){
+    const side={L:{kg:0,n:0}, R:{kg:0,n:0}};
+    rev.forEach(k=>{ const e=S.elements[k]; const s=side.L.kg<=side.R.kg?'L':'R'; side[s].kg+=e.kg; side[s].n++; res.set(k,{side:s, pos:side[s].n}); });
+    res.balance={L:side.L.kg, R:side.R.kg};
+  } else {
+    rev.forEach((k,i)=>res.set(k,{side:'', pos:i+1}));
+  }
+  return res;
+}
+
+/* ---------------- rendering ---------------- */
+function renderSelInfo(){
+  const box=$('selInfo'), keys=[...viewerSel];
+  if(!keys.length){ box.className=''; box.innerHTML=''; return; }
+  const lo=loadOf(), li=new Map(S.loads.map((l,i)=>[l,i])), si=seqIndex();
+  const close='<button class="x" id="selClose" title="Sluiten">✕</button>';
+  if(keys.length>1){
+    const ls=[...new Set(keys.map(k=>lo.get(k)).filter(Boolean))];
+    let kg=0; keys.forEach(k=>kg+=((S.elements[k]||lastSelRecs.find(r=>r.key===k)||{}).kg||0));
+    box.className='on';
+    box.innerHTML=`<div class="sh"><b>${keys.length} elementen geselecteerd</b>${close}</div><table>
+      <tr><td>Totaal gewicht</td><td>${t1(kg)} t</td></tr>
+      <tr><td>In vracht(en)</td><td>${ls.length? ls.map(l=>`<b style="color:${loadColor(li.get(l))}">V${li.get(l)+1}</b>${l.erpNr?' ('+esc(l.erpNr)+')':''}`).join(', ') : '–'}</td></tr>
+      <tr><td>Niet gepland</td><td>${keys.filter(k=>!si.has(k)).length}</td></tr></table>`;
+    return;
+  }
+  const k=keys[0], e=S.elements[k]||lastSelRecs.find(r=>r.key===k)||{}, l=lo.get(k);
+  let rows=`<tr><td>Omschrijving</td><td>${esc(e.name)||'–'}</td></tr>
+    <tr><td>L × H × D</td><td>${m2(e.L)} × ${m2(e.H)} × ${m2(e.W)} m</td></tr>
+    <tr><td>Gewicht</td><td>${t1(e.kg||0)} t</td></tr>
+    <tr><td>Montagevolgorde</td><td>${si.has(k)?'#'+si.get(k):'<span style="color:var(--warn)">niet gepland</span>'}</td></tr>`;
+  let note='';
+  if(l){
+    const i=li.get(l), p=loadLayout(l).get(k)||{};
+    rows+=`<tr><td>Vracht</td><td><b style="color:${loadColor(i)}">V${i+1}</b>${l.erpNr?' · ERP <b>'+esc(l.erpNr)+'</b>':''}</td></tr>
+      <tr><td>Levering</td><td>${fmtDate(l.date)} ${l.time||''}</td></tr>
+      <tr><td>Bestemming</td><td>${esc(l.dest||'Werf')}</td></tr>
+      <tr><td>Transport</td><td>${esc(truck(l.truck).name)}</td></tr>
+      <tr><td>Laadpositie</td><td>${p.side?p.side+' ':''}${p.pos||''}</td></tr>
+      <tr><td>Ontkist uiterlijk</td><td>${fmtDate(prodDate(l))}</td></tr>`;
+    if(l.note) note=`<div class="note">${esc(l.note)}</div>`;
+  } else if(si.has(k)) rows+='<tr><td>Vracht</td><td style="color:var(--warn)">nog geen vracht</td></tr>';
+  if(e.missing) rows+='<tr><td>Let op</td><td style="color:var(--err)">niet meer gevonden in het model</td></tr>';
+  box.className='on';
+  box.innerHTML=`<div class="sh"><b>${esc(e.number||'?')}</b>${close}</div><table>${rows}</table>${note}`;
+}
+document.addEventListener('click', e=>{ if(e.target.id==='selClose'){ viewerSel=new Set(); renderSelInfo(); renderSeq(); renderLoads(); } });
+
+function renderAll(){ renderSelInfo(); renderSeq(); renderLoads(); renderPlan(); renderSettings(); $('nSeq').textContent=S.sequence.length; $('nLoads').textContent=S.loads.length; }
+
+function renderSeq(){
+  $('nSeq').textContent=S.sequence.length;
+  const lo=loadOf(), loadIdx=new Map(S.loads.map((l,i)=>[l,i]));
+  let kg=0; S.sequence.forEach(k=>kg+=(S.elements[k]||{}).kg||0);
+  $('seqSum').innerHTML=`<div><b>${S.sequence.length}</b><span>elementen</span></div><div><b>${t1(kg)} t</b><span>totaal</span></div><div><b>${S.sequence.filter(k=>!lo.has(k)).length}</b><span>zonder vracht</span></div>`+(S.sequence.some(k=>(S.elements[k]||{}).missing)?`<div><b style="color:var(--err)">${S.sequence.filter(k=>(S.elements[k]||{}).missing).length}</b><span>niet in model</span></div>`:'');
+  $('seqHint').className = recording? 'hint rec' : 'hint';
+  $('seqHint').innerHTML = recording
+    ? '<b>Opname loopt.</b> Klik de elementen in de 3D-viewer aan in montagevolgorde. Volgende nummer: <b>#'+(S.sequence.length+1)+'</b>. Klik opnieuw op ● om te stoppen.'
+    : 'Klik <b>● Opnemen</b> en selecteer de wanden in de 3D-viewer in de volgorde waarin ze gemonteerd worden. Of selecteer een groep en klik <b>+ Selectie</b>. Sleep rijen om de volgorde aan te passen.';
+  if(!S.sequence.length){ $('seqList').innerHTML='<div class="empty">Nog geen elementen in de montagevolgorde.</div>'; return; }
+  $('seqList').innerHTML = S.sequence.map((k,i)=>{
+    const e=S.elements[k]||{number:'?'}; const l=lo.get(k);
+    const b = l? `<span class="badge" style="background:${loadColor(loadIdx.get(l))}">V${loadIdx.get(l)+1}</span>` : '<span class="badge none">–</span>';
+    return `<div class="row${viewerSel.has(k)?' sel':''}${e.missing?' missing':''}" draggable="true" data-key="${esc(k)}" data-i="${i}">
+      <span class="h">⋮⋮</span><span class="nr">${i+1}</span>
+      <span class="m"><b>${e.missing?'⚠ ':''}${esc(e.number)}</b><i>${e.missing?'niet meer in model':e.changed?'gewijzigd in model · '+esc(e.name):esc(e.name)}</i></span>
+      <span class="w">${t1(e.kg)} t<br>${m2(e.L)}×${m2(e.H)}</span>${b}
+      <button class="x" data-del="${i}" title="Verwijderen">✕</button></div>`;
+  }).join('');
+}
+
+function renderLoads(){
+  $('nLoads').textContent=S.loads.length;
+  let kg=0; S.loads.forEach(l=>kg+=loadStats(l).kg);
+  const bad=S.loads.filter(l=>loadWarnings(l).length).length;
+  $('loadSum').innerHTML=`<div><b>${S.loads.length}</b><span>vrachten</span></div><div><b>${t1(kg)} t</b><span>geladen</span></div><div><b style="color:${bad?'var(--err)':'var(--ok)'}">${bad}</b><span>met fouten</span></div>`;
+  const lo=loadOf(), rest=S.sequence.filter(k=>!lo.has(k));
+  $('unassigned').innerHTML = rest.length && S.loads.length ? `<div class="hint" style="color:var(--warn)">${rest.length} element(en) nog zonder vracht: ${rest.slice(0,8).map(k=>esc((S.elements[k]||{}).number)).join(', ')}${rest.length>8?'…':''}. Klik <b>Vrachten genereren</b> om ze in te delen.</div>` : '';
+  if(!S.loads.length){ $('loadList').innerHTML='<div class="empty">Nog geen vrachten. Maak eerst een montagevolgorde en klik <b>Vrachten genereren</b>.</div>'; return; }
+  const si=seqIndex();
+  const tOpts = id => S.settings.trucks.map(t=>`<option value="${t.id}"${t.id===id?' selected':''}>${esc(t.name)}</option>`).join('');
+  const mvOpts = cur => S.loads.map((l,i)=>`<option value="${i}"${i===cur?' selected':''}>V${i+1}</option>`).join('')+'<option value="new">+ nieuw</option>';
+  $('loadList').innerHTML = S.loads.map((l,i)=>{
+    const t=truck(l.truck), st=loadStats(l), w=loadWarnings(l), pct=st.kg/(t.maxT*10), lay=loadLayout(l);
+    const col=loadColor(i), open=!collapsed.has(l.id);
+    const bal = lay.balance ? ` · L ${t1(lay.balance.L)} t / R ${t1(lay.balance.R)} t` : '';
+    return `<div class="load${w.length?' bad':''}" style="border-left-color:${col}" data-load="${i}">
+      <div class="lh">
+        <button class="collapse" data-col="${l.id}">${open?'▾':'▸'}</button>
+        <span class="ttl" style="color:${col}">V${i+1}</span>
+        <select data-lf="truck">${tOpts(l.truck)}</select>
+        <input type="date" data-lf="date" value="${l.date||''}"><input type="time" data-lf="time" value="${l.time||''}">
+        <button class="lock" data-lock="${i}" title="${l.locked?'Vergrendeld: blijft behouden bij opnieuw genereren':'Vergrendelen'}">${l.locked?'🔒':'🔓'}</button>
+        <span style="flex:1"></span>
+        <button class="btn sm" data-show="${i}" title="Toon alleen deze vracht in de viewer">Toon</button>
+        <button class="btn sm" data-sel="${i}" title="Selecteer in de viewer">Sel.</button>
+      </div>
+      <div class="lmeta">
+        <input class="erp" data-lf="erpNr" placeholder="ERP-vrachtnr." value="${esc(l.erpNr||'')}" title="Vrachtnummer uit het ERP-systeem">
+        <select data-lf="dest" title="Bestemming">${S.settings.destinations.map(d=>`<option${(l.dest||S.settings.destinations[0])===d?' selected':''}>${esc(d)}</option>`).join('')}</select>
+        ${l.dest && l.dest!==S.settings.destinations[0]?'<span class="dest">niet rechtstreeks naar werf</span>':''}
+      </div>
+      <textarea class="lnote" data-lf="note" rows="${l.note?2:1}" placeholder="Opmerkingen / richtlijnen voor deze vracht…">${esc(l.note||'')}</textarea>
+      <div class="meter"><div class="${pct>100?'over':pct>90?'hi':''}" style="width:${Math.min(pct,100)}%"></div></div>
+      <div class="lstats"><span><b>${st.n}</b>/${t.maxN} st</span><span><b>${t1(st.kg)}</b>/${t.maxT} t</span><span>stapel ${m2(st.stack)}/${t.maxStack} m</span><span>max L ${m2(st.maxL)} · H ${m2(st.maxH)}${bal}</span></div>
+      ${w.length?`<div class="warns">⚠ ${w.join(' · ')}</div>`:''}
+      ${open?`<div class="lel">${l.keys.map(k=>{ const e=S.elements[k]||{}; const p=lay.get(k)||{};
+        return `<div class="row${viewerSel.has(k)?' sel':''}" data-key="${esc(k)}">
+          <span class="pos" title="Laadpositie (1 = eerst geladen, binnenste)">${p.side?p.side+p.pos:'#'+p.pos}</span>
+          <span class="nr" title="Montagevolgorde">${si.get(k)||''}</span>
+          <span class="m"><b>${esc(e.number)}</b><i>${m2(e.L)}×${m2(e.H)}×${m2(e.W)} m</i></span>
+          <span class="w">${t1(e.kg)} t</span>
+          <select data-move="${esc(k)}" title="Verplaats naar vracht">${mvOpts(i)}</select></div>`; }).join('')}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+function renderPlan(){
+  if(!S.loads.length){ $('dayList').innerHTML='<div class="empty">Nog geen vrachten gepland.</div>'; return; }
+  const days={}; S.loads.forEach((l,i)=>{ (days[l.date||'']=days[l.date||'']||[]).push([l,i]); });
+  $('dayList').innerHTML = Object.keys(days).sort().map(d=>{
+    const ls=days[d]; let kg=0, n=0; ls.forEach(([l])=>{ const s=loadStats(l); kg+=s.kg; n+=s.n; });
+    return `<div class="day"><h3><span>${fmtDate(d)}</span><span>${ls.length} vracht(en) · ${n} st · ${t1(kg)} t</span></h3><table>${
+      ls.map(([l,i])=>`<tr><td style="width:44px"><b style="color:${loadColor(i)}">V${i+1}</b></td><td style="width:48px">${l.time||''}</td><td>${esc(truck(l.truck).name)}${l.erpNr?'<br><small class="mut">ERP '+esc(l.erpNr)+'</small>':''}${l.dest&&l.dest!==S.settings.destinations[0]?'<br><span class="dest">'+esc(l.dest)+'</span>':''}</td><td>${l.keys.length} st</td><td title="Uiterste ontkisting / laadklaar">⏱ ${fmtDate(prodDate(l)).slice(3)}</td></tr>`).join('')
+    }</table></div>`;
+  }).join('');
+}
+
+function renderSettings(){
+  const s=S.settings;
+  document.querySelectorAll('[data-s]').forEach(inp=>{
+    const k=inp.dataset.s; if(k==='defaultTruck') return;
+    if(inp.type==='checkbox') inp.checked=!!s[k]; else inp.value=s[k]??'';
+  });
+  $('wdBox').innerHTML=[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" data-wd="${d}"${s.workDays.includes(d)?' checked':''}>${DAYS[d]}</label>`).join('');
+  $('truckTbl').innerHTML='<tr><th>max ton</th><th>max L</th><th>max H</th><th>stapel</th><th>max st.</th><th>type</th></tr>'+
+    s.trucks.map((t,i)=>`<tr data-tr="${i}"><td colspan="5" style="padding-top:6px"><input data-tf="name" value="${esc(t.name)}" style="font-weight:600"></td>
+      <td style="padding-top:6px;text-align:right"><button class="x" data-deltruck="${i}" title="Verwijderen">✕</button></td></tr>
+      <tr data-tr="${i}"><td><input type="number" step="0.5" data-tf="maxT" value="${t.maxT}"></td><td><input type="number" step="0.1" data-tf="maxL" value="${t.maxL}"></td>
+      <td><input type="number" step="0.1" data-tf="maxH" value="${t.maxH}"></td><td><input type="number" step="0.1" data-tf="maxStack" value="${t.maxStack}"></td>
+      <td><input type="number" step="1" data-tf="maxN" value="${t.maxN}"></td>
+      <td><select data-tf="rack"><option value="rek"${t.rack==='rek'?' selected':''}>rek</option><option value="abok"${t.rack==='abok'?' selected':''}>A-bok</option></select></td></tr>`).join('');
+  $('defTruck').innerHTML=s.trucks.map(t=>`<option value="${t.id}"${t.id===s.defaultTruck?' selected':''}>${esc(t.name)}</option>`).join('');
+  const ops={eq:'=',neq:'≠',starts:'begint met',contains:'bevat',ncontains:'bevat niet',exists:'is ingevuld'};
+  $('filterTbl').innerHTML='<tr><th>Eigenschap</th><th>Voorwaarde</th><th>Waarde</th><th></th></tr>'+
+    s.filters.map((f,i)=>`<tr data-fr="${i}"><td><input data-ff="prop" value="${esc(f.prop)}"></td>
+      <td><select data-ff="op">${Object.entries(ops).map(([k,v])=>`<option value="${k}"${f.op===k?' selected':''}>${v}</option>`).join('')}</select></td>
+      <td><input data-ff="val" value="${esc(f.val)}"></td><td><button class="x" data-delfilter="${i}">✕</button></td></tr>`).join('');
+  $('colOn').checked=!!s.colorsOn; $('destIn').value=(s.destinations||[]).join(', ');
+  const lg=$('logo'); if(s.logoUrl){ lg.src=s.logoUrl; lg.style.display=''; } else lg.style.display='none';
+}
+
+/* ---------------- UI events ---------------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on', s.id==='tab-'+b.dataset.tab));
+  if(b.dataset.tab==='plan') renderPlan();
+});
+$('btnRec').onclick=()=>{ if(DEMO){ toast('Demo-modus: opnemen werkt enkel in Trimble Connect'); return; } recording=!recording; $('btnRec').classList.toggle('on',recording); $('btnRec').textContent=recording?'■ Stop opname':'● Opnemen'; renderSeq(); };
+$('btnAddSel').onclick=addCurrentSelection;
+
+// volgorde-lijst: klik, verwijderen, slepen
+let dragI=null;
+$('seqList').addEventListener('click', e=>{
+  const del=e.target.closest('[data-del]');
+  if(del){ const k=S.sequence.splice(+del.dataset.del,1)[0]; S.loads.forEach(l=>l.keys=l.keys.filter(x=>x!==k)); S.loads=S.loads.filter(l=>l.keys.length); save(); renderAll(); if($('colOn').checked) colorize(); return; }
+  const row=e.target.closest('.row'); if(!row) return;
+  const k=row.dataset.key;
+  if(e.shiftKey && viewerSel.size){ const si=seqIndex(); const a=Math.min(...[...viewerSel].map(x=>si.get(x)||1e9)), b=si.get(k); const [lo,hi]=[Math.min(a,b),Math.max(a,b)]; selectInViewer(S.sequence.slice(lo-1,hi)); }
+  else selectInViewer([k]);
+});
+$('seqList').addEventListener('dblclick', e=>{ const row=e.target.closest('.row'); if(row) zoomTo([row.dataset.key]); });
+$('seqList').addEventListener('dragstart', e=>{ const r=e.target.closest('.row'); if(!r) return; dragI=+r.dataset.i; r.classList.add('drag'); e.dataTransfer.effectAllowed='move'; try{e.dataTransfer.setData('text/plain',String(dragI));}catch(x){} });
+$('seqList').addEventListener('dragend', ()=>{ document.querySelectorAll('.row.drag,.row.over').forEach(r=>r.classList.remove('drag','over')); });
+$('seqList').addEventListener('dragover', e=>{ const r=e.target.closest('.row'); if(!r) return; e.preventDefault(); document.querySelectorAll('.row.over').forEach(x=>x.classList.remove('over')); r.classList.add('over'); });
+$('seqList').addEventListener('drop', e=>{
+  const r=e.target.closest('.row'); if(!r||dragI==null) return; e.preventDefault();
+  let to=+r.dataset.i; const k=S.sequence.splice(dragI,1)[0]; if(dragI<to) to--; S.sequence.splice(to,0,k); dragI=null;
+  orderLoads(); save(); renderAll(); if($('colOn').checked && S.settings.colorMode==='seq') colorize();
+});
+
+// vrachten
+$('btnGen').onclick=generateLoads;
+$('btnSched').onclick=()=>{ schedule(); save(); renderAll(); toast('Leverdata herberekend'); };
+$('btnCollapse').onclick=()=>{ allCollapsed=!allCollapsed; collapsed=new Set(allCollapsed?S.loads.map(l=>l.id):[]); renderLoads(); };
+$('loadList').addEventListener('change', e=>{
+  const box=e.target.closest('[data-load]'); if(!box) return; const l=S.loads[+box.dataset.load];
+  if(e.target.dataset.lf){ l[e.target.dataset.lf]=e.target.value; l.manual=true; if(e.target.dataset.lf==='date') l.locked=true; }
+  if(e.target.dataset.move){
+    const k=e.target.dataset.move, v=e.target.value; l.keys=l.keys.filter(x=>x!==k);
+    if(v==='new'){ S.loads.push({id:'L'+Date.now().toString(36), truck:chooseTruck(S.elements[k]), keys:[k], date:l.date, time:'', manual:true}); }
+    else { S.loads[+v].keys.push(k); S.loads[+v].manual=true; }
+    l.manual=true; orderLoads();
+  }
+  save(); renderAll(); if($('colOn').checked) colorize();
+});
+$('loadList').addEventListener('click', e=>{
+  const c=e.target.closest('[data-col]'); if(c){ const id=c.dataset.col; collapsed.has(id)?collapsed.delete(id):collapsed.add(id); renderLoads(); return; }
+  const lk=e.target.closest('[data-lock]'); if(lk){ const l=S.loads[+lk.dataset.lock]; l.locked=!l.locked; save(); renderLoads(); return; }
+  const sh=e.target.closest('[data-show]'); if(sh){ const l=S.loads[+sh.dataset.show]; if(sh.classList.toggle('on')){ isolate(l.keys).then(()=>zoomTo(l.keys)); sh.textContent='Alles'; } else { showAll(); sh.textContent='Toon'; } return; }
+  const se=e.target.closest('[data-sel]'); if(se){ const l=S.loads[+se.dataset.sel]; selectInViewer(l.keys); return; }
+  if(e.target.tagName==='SELECT') return;
+  const row=e.target.closest('.row'); if(row) selectInViewer([row.dataset.key]);
+});
+
+// kleuren
+$('colOn').onchange=()=>{ S.settings.colorsOn=$('colOn').checked; save(); colorize(); };
+
+// controle: niet-geplande elementen
+$('btnRefresh').onclick=()=>refreshElements().catch(e=>{ busy(); toast('Fout: '+e.message); });
+$('btnScan').onclick=async()=>{
+  if(DEMO){ toast('Demo-modus: geen model'); return; }
+  busy('Model doorzoeken…');
+  try{
+    const objs = await api.viewer.getObjects();
+    let recs=[]; let tot=0;
+    for(const mo of (objs||[])){ const ids=(mo.objects||[]).map(o=>o.id); tot+=ids.length; busy('Model doorzoeken… ('+tot+' objecten)'); recs=recs.concat(await readObjects(mo.modelId, ids)); }
+    const inSeq=new Set(S.sequence); unplanned=recs.filter(r=>!inSeq.has(r.key));
+    $('scanRes').style.display=''; $('scanRes').innerHTML = unplanned.length
+      ? `<b>${unplanned.length}</b> van ${recs.length} elementen staan nog niet in de montagevolgorde: ${unplanned.slice(0,15).map(r=>esc(r.number)).join(', ')}${unplanned.length>15?'…':''}`
+      : `Alle ${recs.length} elementen (volgens de filter) staan in de montagevolgorde. ✔`;
+    $('btnSelUnplanned').style.display=$('btnAddUnplanned').style.display = unplanned.length?'':'none';
+  }catch(e){ toast('Fout bij doorzoeken: '+e.message); }
+  busy();
+};
+$('btnSelUnplanned').onclick=()=>{ unplanned.forEach(r=>S.elements[r.key]=S.elements[r.key]||r); selectInViewer(unplanned.map(r=>r.key)); };
+$('btnAddUnplanned').onclick=()=>{ const r=addRecords(sortRecords(unplanned)); unplanned=[]; $('scanRes').style.display='none'; $('btnSelUnplanned').style.display=$('btnAddUnplanned').style.display='none'; toast(r.added+' toegevoegd'); };
+
+// instellingen
+$('tab-set').addEventListener('change', e=>{
+  const s=S.settings, t=e.target;
+  if(t.dataset.s){ const k=t.dataset.s; s[k]= t.type==='checkbox'? t.checked : t.type==='number'? Number(t.value) : t.value; }
+  if(t.dataset.wd!=null){ s.workDays=[...document.querySelectorAll('[data-wd]')].filter(x=>x.checked).map(x=>+x.dataset.wd); }
+  if(t.dataset.tf){ const tr=s.trucks[+t.closest('[data-tr]').dataset.tr]; tr[t.dataset.tf]= t.dataset.tf==='name'||t.dataset.tf==='rack'? t.value : Number(t.value); }
+  if(t.id==='destIn'){ const v=t.value.split(',').map(x=>x.trim()).filter(Boolean); if(v.length) s.destinations=v; }
+  if(t.dataset.ff){ s.filters[+t.closest('[data-fr]').dataset.fr][t.dataset.ff]=t.value; }
+  save(); renderAll(); if(['colorMode','ghostOthers'].includes(t.dataset.s)) colorize();
+});
+$('tab-set').addEventListener('click', e=>{
+  const s=S.settings;
+  if(e.target.dataset.deltruck!=null){ if(s.trucks.length<2) return; s.trucks.splice(+e.target.dataset.deltruck,1); if(!s.trucks.find(t=>t.id===s.defaultTruck)) s.defaultTruck=s.trucks[0].id; save(); renderAll(); }
+  if(e.target.dataset.delfilter!=null){ s.filters.splice(+e.target.dataset.delfilter,1); save(); renderSettings(); }
+});
+$('btnAddTruck').onclick=()=>{ S.settings.trucks.push({id:'t'+Date.now().toString(36), name:'Nieuw type', maxT:24, maxL:13.6, maxH:3.0, maxStack:2.0, maxN:12, rack:'rek'}); save(); renderSettings(); };
+$('btnAddFilter').onclick=()=>{ S.settings.filters.push({prop:'',op:'eq',val:''}); save(); renderSettings(); };
+$('btnResetSet').onclick=async()=>{ if(await ask('Alle instellingen terugzetten naar de standaardwaarden?')){ S.settings=clone(DEFAULTS); save(); renderAll(); } };
+$('btnClearPlan').onclick=async()=>{ if(await ask('Montagevolgorde en alle vrachten van dit project wissen?')){ S.elements={}; S.sequence=[]; S.loads=[]; save(); renderAll(); colorize(); } };
+
+/* ---------------- export: JSON ---------------- */
+function download(blob, name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+function fileBase(){ return ('Montageplanning '+project.name).replace(/[^\w\- ]+/g,'').trim()+' '+isoDate(new Date()); }
+$('btnJsonOut').onclick=()=>download(new Blob([JSON.stringify(Object.assign({project}, S), null, 1)], {type:'application/json'}), fileBase()+'.json');
+$('btnJsonIn').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const st=JSON.parse(await f.text());
+    if(!st.sequence) throw new Error('geen planningsbestand');
+    if(!(await ask('Huidige planning vervangen door “'+f.name+'”?'))) return;
+    S=Object.assign(freshState(), st); delete S.project; S.settings=Object.assign(clone(DEFAULTS), st.settings||{});
+    await relinkRuntimeIds(); save(); renderAll(); toast('Planning geladen');
+  }catch(err){ toast('Kon bestand niet lezen: '+err.message); }
+  e.target.value='';
+};
+
+/* ---------------- export: Excel ---------------- */
+$('btnXlsx').onclick=()=>{
+  if(typeof XLSX==='undefined'){ toast('Excel-bibliotheek niet geladen'); return; }
+  const si=seqIndex(), lo=loadOf(), li=new Map(S.loads.map((l,i)=>[l,i]));
+  const lays=new Map(S.loads.map(l=>[l,loadLayout(l)]));
+  const rows=S.sequence.map(k=>{
+    const e=S.elements[k]||{}, l=lo.get(k), p=l?lays.get(l).get(k):null;
+    return {
+      'Naam': e.number, 'Omschrijving': e.name, 'Montagevolgorde': si.get(k),
+      'Vracht': l?'V'+(li.get(l)+1):'', 'ERP-vrachtnr': l?(l.erpNr||''):'', 'Bestemming': l?(l.dest||S.settings.destinations[0]):'', 'Transport': l?truck(l.truck).name:'',
+      'Leverdatum': l&&l.date?parseIso(l.date):'', 'Leveruur': l?l.time:'',
+      'Uiterste ontkisting': l&&l.date?parseIso(prodDate(l)):'',
+      'Laadpositie': p?(p.side||'')+p.pos:'',
+      'Gewicht (kg)': Math.round(e.kg||0), 'Lengte (mm)': Math.round(e.L||0), 'Hoogte (mm)': Math.round(e.H||0), 'Dikte (mm)': Math.round(e.W||0),
+      'Opmerking vracht': l?(l.note||''):'', 'GUID': e.guid||''
+    };
+  });
+  const loads=S.loads.map((l,i)=>{ const s=loadStats(l); return {'Vracht':'V'+(i+1), 'ERP-vrachtnr':l.erpNr||'', 'Bestemming':l.dest||S.settings.destinations[0], 'Leverdatum':l.date?parseIso(l.date):'', 'Leveruur':l.time, 'Uiterste ontkisting':l.date?parseIso(prodDate(l)):'', 'Transport':truck(l.truck).name, 'Aantal':s.n, 'Gewicht (kg)':Math.round(s.kg), 'Elementen':l.keys.map(k=>(S.elements[k]||{}).number).join(', '), 'Opmerkingen / richtlijnen':l.note||'', 'Controle':loadWarnings(l).join('; ')}; });
+  const wb=XLSX.utils.book_new();
+  const ws1=XLSX.utils.json_to_sheet(rows, {cellDates:true}); ws1['!cols']=[12,24,10,8,14,16,18,12,8,14,10,11,11,11,10,40,24].map(w=>({wch:w}));
+  const ws2=XLSX.utils.json_to_sheet(loads, {cellDates:true}); ws2['!cols']=[8,14,16,12,8,14,18,7,11,60,50,40].map(w=>({wch:w}));
+  [ws1,ws2].forEach(ws=>Object.keys(ws).forEach(c=>{ if(ws[c] && ws[c].t==='d') ws[c].z='dd/mm/yyyy'; }));
+  XLSX.utils.book_append_sheet(wb, ws1, 'Productieplanning');
+  XLSX.utils.book_append_sheet(wb, ws2, 'Vrachten');
+  XLSX.writeFile(wb, fileBase()+'.xlsx');
+};
+
+/* ---------------- export: PDF ---------------- */
+async function imgData(url){
+  return new Promise(res=>{ const i=new Image(); i.crossOrigin='anonymous'; i.onload=()=>{ try{ const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0); res({d:c.toDataURL('image/png'), w:i.naturalWidth, h:i.naturalHeight}); }catch(e){ res(null); } }; i.onerror=()=>res(null); i.src=url; });
+}
+function hexRgb(h){ return [1,3,5].map(i=>parseInt(h.slice(i,i+2),16)); }
+async function makePdf(withLoads){
+  if(!window.jspdf){ toast('PDF-bibliotheek niet geladen'); return; }
+  if(!S.loads.length){ toast('Nog geen vrachten'); return; }
+  const { jsPDF } = window.jspdf, doc=new jsPDF({unit:'mm', format:'a4'}), W=210, M=12;
+  const logo = S.settings.logoUrl ? await imgData(S.settings.logoUrl) : null;
+  const now=new Date().toLocaleString('nl-BE');
+  const head=(title, sub, col)=>{
+    doc.setFillColor(...(col?hexRgb(col):[0,99,163])); doc.rect(0,0,W,4,'F');
+    let x=M; if(logo){ const h=10, w=Math.min(35, logo.w/logo.h*h); doc.addImage(logo.d,'PNG',M,8,w,h); x=M+w+4; }
+    doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(29,39,51); doc.text(title, x, 14);
+    doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(106,120,133); doc.text(sub, x, 19);
+    doc.text(project.name, W-M, 14, {align:'right'}); doc.text('Afgedrukt '+now, W-M, 19, {align:'right'});
+    doc.setDrawColor(221,227,232); doc.line(M,23,W-M,23);
+  };
+  const foot=()=>{ const n=doc.getNumberOfPages(); for(let p=1;p<=n;p++){ doc.setPage(p); doc.setFontSize(8); doc.setTextColor(150); doc.text('Pagina '+p+' / '+n, W-M, 290, {align:'right'}); doc.text('Montage- & vrachtplanning', M, 290); } };
+
+  // overzicht
+  let kg=0, n=0; S.loads.forEach(l=>{ const s=loadStats(l); kg+=s.kg; n+=s.n; });
+  head('Vrachtplanning - overzicht', S.loads.length+' vrachten · '+n+' elementen · '+t1(kg)+' t');
+  doc.autoTable({ startY:28, margin:{left:M,right:M}, styles:{fontSize:8, cellPadding:1.6}, headStyles:{fillColor:[0,99,163]},
+    head:[['Vracht','ERP-nr','Leverdatum','Uur','Ontkist uiterlijk','Transport / bestemming','St.','Ton','Elementen + opmerkingen']],
+    body:S.loads.map((l,i)=>{ const s=loadStats(l); const d=l.dest||S.settings.destinations[0]; return ['V'+(i+1), l.erpNr||'', fmtDate(l.date), l.time||'', fmtDate(prodDate(l)), truck(l.truck).name+'\n> '+d, s.n, t1(s.kg), l.keys.map(k=>(S.elements[k]||{}).number).join(', ')+(l.note?'\nOpm.: '+l.note:'')]; }),
+    columnStyles:{0:{fontStyle:'bold',cellWidth:12},1:{fontStyle:'bold',cellWidth:18},2:{cellWidth:22},3:{cellWidth:10},4:{cellWidth:22},5:{cellWidth:28},6:{cellWidth:8,halign:'right'},7:{cellWidth:10,halign:'right'}},
+    didParseCell:d=>{ if(d.section==='body'&&d.column.index===0) d.cell.styles.textColor=hexRgb(loadColor(d.row.index)); }
+  });
+
+  if(withLoads){
+    const snap=$('pdfSnap').checked && api;
+    const si=seqIndex();
+    for(let i=0;i<S.loads.length;i++){
+      const l=S.loads[i], t=truck(l.truck), s=loadStats(l), lay=loadLayout(l), col=loadColor(i);
+      busy('PDF maken… vracht '+(i+1)+' / '+S.loads.length);
+      const dest=l.dest||S.settings.destinations[0];
+      doc.addPage(); head('Vracht V'+(i+1)+(l.erpNr?'  |  ERP '+l.erpNr:'')+'  -  '+fmtDate(l.date)+(l.time?'  '+l.time:''), t.name+' · '+s.n+' elementen · '+t1(s.kg)+' t · ontkist uiterlijk '+fmtDate(prodDate(l)), col);
+      let y=28;
+      doc.autoTable({ startY:y, margin:{left:M,right:M}, theme:'plain', styles:{fontSize:9,cellPadding:1},
+        body:[['ERP-vrachtnr', l.erpNr||'-', 'Bestemming', dest],['Transport', t.name, 'Gewicht', t1(s.kg)+' t / max '+t.maxT+' t'],['Leverdatum', fmtDate(l.date)+' '+(l.time||''), 'Stapeldikte', m2(s.stack)+' m / max '+t.maxStack+' m'],['Uiterste ontkisting', fmtDate(prodDate(l)), 'Grootste element', 'L '+m2(s.maxL)+' m · H '+m2(s.maxH)+' m']].concat(lay.balance?[['Verdeling A-bok','Links '+t1(lay.balance.L)+' t','','Rechts '+t1(lay.balance.R)+' t']]:[]),
+        columnStyles:{0:{textColor:[106,120,133],cellWidth:34},2:{textColor:[106,120,133],cellWidth:32}} });
+      y=doc.lastAutoTable.finalY+3;
+      if(l.note || dest!==S.settings.destinations[0]){
+        doc.setFontSize(9.5); const txt=doc.splitTextToSize((dest!==S.settings.destinations[0]?'BESTEMMING: '+dest.toUpperCase()+(l.note?'\n':''):'')+(l.note||''), W-2*M-8);
+        const h=txt.length*4.4+8; doc.setFillColor(255,248,225); doc.setDrawColor(240,180,0); doc.rect(M,y,W-2*M,h,'FD');
+        doc.setFont('helvetica','bold'); doc.setTextColor(138,90,0); doc.setFontSize(8); doc.text('OPMERKINGEN / RICHTLIJNEN', M+4, y+4.5);
+        doc.setFont('helvetica','normal'); doc.setTextColor(29,39,51); doc.setFontSize(9.5); doc.text(txt, M+4, y+9.5); y+=h+4;
+      }
+      const w=loadWarnings(l); if(w.length){ doc.setTextColor(198,40,40); doc.setFontSize(9); doc.text('Let op: '+w.join(' · '), M, y+2); y+=6; }
+      if(snap){
+        try{
+          await isolate(l.keys); await zoomTo(l.keys); await sleep(900);
+          const img=await api.viewer.getSnapshot();
+          if(img){ const p=doc.getImageProperties(img), ih=Math.min(85, (W-2*M)*p.height/p.width), iw=ih*p.width/p.height; doc.addImage(img, 'PNG', (W-iw)/2, y, iw, ih); y+=ih+3; }
+        }catch(e){ console.warn('snapshot', e); }
+      }
+      const rows=[...l.keys].map(k=>({k, e:S.elements[k]||{}, p:lay.get(k)||{}})).sort((a,b)=>a.p.side===b.p.side? a.p.pos-b.p.pos : a.p.side<b.p.side?-1:1);
+      doc.autoTable({ startY:y, margin:{left:M,right:M}, styles:{fontSize:8.5,cellPadding:1.6}, headStyles:{fillColor:hexRgb(col)},
+        head:[['Laad-\npositie','Montage\nvolgorde','Element','Omschrijving','Lengte','Hoogte','Dikte','Gewicht','OK']],
+        body:rows.map(r=>[(r.p.side?r.p.side+' ':'')+r.p.pos, si.get(r.k)||'', r.e.number, r.e.name, m2(r.e.L), m2(r.e.H), m2(r.e.W), t1(r.e.kg)+' t', '']),
+        foot:[['','',s.n+' st','','','','',t1(s.kg)+' t','']], footStyles:{fillColor:[241,244,247],textColor:[29,39,51]},
+        columnStyles:{0:{cellWidth:15},1:{cellWidth:16},2:{fontStyle:'bold'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right'},7:{halign:'right'},8:{cellWidth:10}},
+        didDrawCell:d=>{ if(d.section==='body'&&d.column.index===8){ doc.setDrawColor(150); doc.rect(d.cell.x+3,d.cell.y+1.2,3.5,3.5); } }
+      });
+      y=doc.lastAutoTable.finalY+4;
+      doc.setFontSize(7.5); doc.setTextColor(106,120,133);
+      doc.text('Laadpositie 1 = eerst geladen (binnenste). Lossen in montagevolgorde: het element met het laagste montagenummer zit buitenaan.'+(t.rack==='abok'?' L/R = zijde A-bok.':''), M, y);
+      y=Math.max(y+8, 255); if(y>270){ doc.addPage(); y=30; }
+      doc.setDrawColor(200); doc.setTextColor(106,120,133); doc.setFontSize(8);
+      [['Geladen door',M],['Chauffeur',M+64],['Ontvangen op werf',M+128]].forEach(([lbl,x])=>{ doc.rect(x,y,58,22); doc.text(lbl, x+2, y+4); doc.text('Datum / uur:', x+2, y+19); });
+    }
+    if(snap){ await showAll(); }
+  }
+  foot(); busy();
+  doc.save(fileBase()+(withLoads?' - vrachtbrieven':' - overzicht')+'.pdf');
+}
+$('btnPdf').onclick=()=>makePdf(true).catch(e=>{ busy(); toast('PDF-fout: '+e.message); });
+$('btnPdfSum').onclick=()=>makePdf(false).catch(e=>{ busy(); toast('PDF-fout: '+e.message); });
+
+/* ---------------- demo-modus (buiten Trimble Connect) ---------------- */
+function startDemo(){
+  DEMO=true; project={id:'demo', name:'Demo-project (buiten Trimble Connect)'};
+  $('conn').className='dot demo'; $('proj').textContent=project.name;
+  loadStored();
+  if(!S.sequence.length){
+    let seed=7; const rnd=()=>{ seed=(seed*9301+49297)%233280; return seed/233280; };
+    for(let i=1;i<=34;i++){
+      const L=Math.round((2400+rnd()*6400)/10)*10, H=[2800,2950,3100,3350][i%4], W=[180,200,220,250][Math.floor(rnd()*4)];
+      const k='demo-'+i, lvl=i<=18?'0':'1';
+      S.elements[k]={key:k, modelId:'demo', rid:i, number:'W'+lvl+'.'+String(i<=18?i:i-18).padStart(2,'0'), name:'Prefab wand '+(W)+' mm', kg:Math.round(L*H*W/1e9*2500), L, H, W};
+      S.sequence.push(k);
+    }
+  }
+  renderAll();
+  toast('Demo-modus: open de extensie in Trimble Connect om met het model te werken', 4000);
+}
+
+/* ---------------- start ---------------- */
+renderAll();
+connect();
+</script>
+</body>
+</html>

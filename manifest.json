@@ -1,0 +1,8 @@
+{
+  "title": "Montage- & vrachtplanning",
+  "description": "Montagevolgorde opnemen in de 3D-viewer, wanden automatisch verdelen over vrachten en export naar PDF/Excel voor de productieplanning.",
+  "icon": "https://abdtimo.github.io/tc-montageplanning/icon.png",
+  "url": "https://abdtimo.github.io/tc-montageplanning/index.html",
+  "extensionType": "3dviewer",
+  "enabled": true
+}
