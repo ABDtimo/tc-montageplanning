@@ -952,6 +952,7 @@ $('fileIn').onchange=async e=>{
 /* ---------------- export: Excel ---------------- */
 $('btnXlsx').onclick=()=>{
   if(typeof XLSX==='undefined'){ toast('Excel-bibliotheek niet geladen'); return; }
+  if(!S.sequence.length){ toast('Nog geen montagevolgorde, niets om te exporteren', 4000); return; }
   const si=seqIndex(), lo=loadOf(), li=new Map(S.loads.map((l,i)=>[l,i]));
   const lays=new Map(S.loads.map(l=>[l,loadLayout(l)]));
   const rows=S.sequence.map(k=>{
