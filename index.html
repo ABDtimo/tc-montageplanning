@@ -286,10 +286,10 @@ const DEFAULTS = {
   ],
   filterOn: true, modelFilter: '',
   filters: [
-    {prop:'Kwaliteit', op:'starts', val:'CONCRETE/C'},
+    {prop:'03a. Material', op:'concrete', val:''},
     {prop:'04a. Type', op:'eq', val:'Prefab'}
   ],
-  pNumber:'02a. Number', pName:'01. Name', pWeight:'08. Weight', pLength:'05b. Length', pHeight:'05d. Height', pWidth:'05c. Width',
+  pNumber:'02a. Number', pName:'01. Name', pWeight:'08b. Weight assembly', pLength:'05b. Length', pHeight:'05d. Height', pWidth:'05c. Width',
   unitW:'kg', unitL:'mm',
   colorMode:'load', ghostOthers:'keep', logoUrl:'', colorsOn:false,
   destinations:['Werf','Stockage fabriek','Tussenopslag','Afhaling klant','Andere']
@@ -331,10 +331,22 @@ function loadOf(){ const m=new Map(); S.loads.forEach(l=>l.keys.forEach(k=>m.set
 function storeKey(){ return 'tc-montageplan:'+project.id; }
 let saveT;
 function save(){ clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem(storeKey(), JSON.stringify(S)); }catch(e){} }, 300); }
+/* Bewaarde planningen van vóór 16/12/2026 omzetten naar de juiste IFC-velden. */
+function restoreState(st){
+  const n=Object.assign(freshState(), st); delete n.project;
+  const s=n.settings=Object.assign(clone(DEFAULTS), st.settings||{});
+  if(String(s.pWeight||'').trim().toLowerCase()==='08. weight') s.pWeight=DEFAULTS.pWeight;
+  s.filters=(s.filters||[]).map(f=>{
+    if(String(f.prop||'').trim().toLowerCase()!=='kwaliteit') return f;
+    const concrete=f.op==='starts' && /^concrete\/c/i.test(String(f.val||'').trim());
+    return concrete? {prop:'03a. Material', op:'concrete', val:''} : Object.assign({}, f, {prop:'03a. Material'});
+  });
+  return n;
+}
 function loadStored(){
   try{
     const raw=localStorage.getItem(storeKey()); if(!raw) return;
-    const st=JSON.parse(raw); S=Object.assign(freshState(), st); S.settings=Object.assign(clone(DEFAULTS), st.settings||{});
+    S=restoreState(JSON.parse(raw));
   }catch(e){}
 }
 
@@ -346,13 +358,13 @@ async function connect(){
     api = await TrimbleConnectWorkspace.connect(window.parent, onEvent, 30000);
     try{ const p = api.project.getProject ? await api.project.getProject() : await api.project.getCurrentProject(); if(p) project={id:p.id, name:p.name}; }catch(e){}
     $('proj').textContent = project.name; $('conn').className='dot';
-    loadStored(); await relinkRuntimeIds();
+    loadStored(); await relinkRuntimeIds(); await updateWeights();
     renderAll();
   }catch(e){ console.warn(e); startDemo(); }
 }
 function onEvent(ev, data){
   if(ev==='viewer.onSelectionChanged'){ onSelection(data && data.data!==undefined ? data.data : data); }
-  if(ev==='viewer.onModelStateChanged' || ev==='viewer.onModelReset'){ setTimeout(relinkRuntimeIds, 800); }
+  if(ev==='viewer.onModelStateChanged' || ev==='viewer.onModelReset'){ setTimeout(()=>relinkRuntimeIds().then(updateWeights), 800); }
 }
 
 /* Runtime-ID's veranderen bij een nieuwe modelversie → we bewaren de IFC GUID en zoeken opnieuw op. */
@@ -378,6 +390,23 @@ async function relinkRuntimeIds(){
   if($('colOn').checked) colorize();
   return {found, missing};
 }
+/* Elementen waarvan het gewicht nog uit een ander veld komt (bv. 08. Weight): opnieuw inlezen uit het ingestelde gewichtsveld. */
+async function updateWeights(){
+  if(!api) return 0;
+  const by={}; let n=0;
+  Object.values(S.elements).forEach(e=>{ if(e.kgF!==S.settings.pWeight && !e.missing && e.rid!=null) (by[e.modelId]=by[e.modelId]||[]).push(e); });
+  for(const [mid, list] of Object.entries(by)){
+    const recs=await readObjects(mid, list.map(e=>e.rid), true);
+    recs.forEach(r=>{
+      const e=S.elements[r.key]; if(!e) return;
+      if(Math.abs((e.kg||0)-r.kg)>1) n++;
+      e.kg=r.kg; e.kgF=r.kgF;
+    });
+  }
+  if(Object.keys(by).length){ save(); renderAll(); }
+  if(n) toast('Gewicht van '+n+' element(en) bijgewerkt volgens '+S.settings.pWeight+'. Kijk de vrachten na.', 6000);
+  return n;
+}
 async function refreshElements(){
   if(DEMO){ toast('Demo-modus: geen model'); return; }
   busy('Elementen opnieuw koppelen…');
@@ -393,7 +422,7 @@ async function refreshElements(){
         const e=S.elements[r.key]; if(!e) return;
         const diff=['number','kg','L','H','W'].some(f=>f==='number'? e[f]!==r[f] : Math.abs((e[f]||0)-(r[f]||0))>1);
         if(diff) changed.push(r.number);
-        Object.assign(e, {number:r.number, name:r.name, kg:r.kg, L:r.L, H:r.H, W:r.W, c:r.c, changed:diff||e.changed});
+        Object.assign(e, {number:r.number, name:r.name, kg:r.kg, kgF:r.kgF, L:r.L, H:r.H, W:r.W, c:r.c, changed:diff||e.changed});
       });
     }
   } finally { S.settings.filterOn=filterWas; }
@@ -429,6 +458,7 @@ function passFilter(map){
     switch(f.op){
       case 'eq': return v===w; case 'neq': return v!==w;
       case 'starts': return v.startsWith(w); case 'contains': return v.includes(w);
+      case 'concrete': return /^(concrete\/)?c\d/.test(v); // betonklasse: C30/37 of CONCRETE/C30/37
       case 'ncontains': return !v.includes(w); case 'exists': return v!=='';
     }
     return true;
@@ -439,9 +469,9 @@ async function modelAllowed(modelId){
   try{ const ms=await api.viewer.getModels(); const m=(ms||[]).find(x=>x.id===modelId); return !m || String(m.name||'').toLowerCase().includes(f); }catch(e){ return true; }
 }
 /* Leest objecten in, filtert volgens de regels en geeft element-records terug in de gegeven volgorde. */
-async function readObjects(modelId, rids){
+async function readObjects(modelId, rids, noFilter){
   const s=S.settings, out=[];
-  if(!(await modelAllowed(modelId))) return out;
+  if(!noFilter && !(await modelAllowed(modelId))) return out;
   const fW = s.unitW==='t'?1000:1, fL = s.unitL==='m'?1000:1;
   for(let i=0;i<rids.length;i+=200){
     const chunk=rids.slice(i,i+200);
@@ -453,7 +483,7 @@ async function readObjects(modelId, rids){
     chunk.forEach((rid,j)=>{
       const op=pById.get(rid); if(!op) return;
       const map=flatProps(op);
-      if(!passFilter(map)) return;
+      if(!noFilter && !passFilter(map)) return;
       const number=getP(map,s.pNumber);
       if(number==null || number==='') return;
       const bb=bById.get(rid);
@@ -465,9 +495,10 @@ async function readObjects(modelId, rids){
         const k=Math.max(dx,dy,dz)<200?1000:1; dx*=k; dy*=k; dz*=k;
         if(H==null) H=dz; if(L==null) L=Math.max(dx,dy); if(W==null) W=Math.min(dx,dy);
       }
+      const kg = (num(getP(map,s.pWeight))||0)*fW;
       const key = (guids&&guids[j]) ? guids[j] : modelId+':'+rid;
       out.push({ key, modelId, rid, guid: guids&&guids[j]||null, number:String(number), name:String(getP(map,s.pName)??''),
-        kg: (num(getP(map,s.pWeight))||0)*fW, L:L||0, H:H||0, W:W||0,
+        kg, kgF: kg? s.pWeight : null, L:L||0, H:H||0, W:W||0,
         c: bb&&bb.min ? {x:(bb.min.x+bb.max.x)/2, y:(bb.min.y+bb.max.y)/2, z:bb.min.z} : null });
     });
   }
@@ -601,6 +632,8 @@ function loadStats(l){
 }
 function loadWarnings(l){
   const t=truck(l.truck), s=loadStats(l), w=[];
+  const noKg=l.keys.map(k=>S.elements[k]).filter(e=>e && !e.kg);
+  if(noKg.length) w.push('gewicht ontbreekt: '+noKg.slice(0,5).map(e=>e.number).join(', ')+(noKg.length>5?'…':''));
   if(s.kg>t.maxT*1000) w.push('te zwaar ('+t1(s.kg)+' t > '+t.maxT+' t)');
   if(s.n>t.maxN) w.push('te veel elementen ('+s.n+' > '+t.maxN+')');
   if(s.stack>t.maxStack*1000+1) w.push('stapeldikte '+m2(s.stack)+' m > '+t.maxStack+' m');
@@ -794,7 +827,7 @@ function renderSettings(){
       <td><input type="number" step="1" data-tf="maxN" value="${t.maxN}"></td>
       <td><select data-tf="rack"><option value="rek"${t.rack==='rek'?' selected':''}>rek</option><option value="abok"${t.rack==='abok'?' selected':''}>A-bok</option></select></td></tr>`).join('');
   $('defTruck').innerHTML=s.trucks.map(t=>`<option value="${t.id}"${t.id===s.defaultTruck?' selected':''}>${esc(t.name)}</option>`).join('');
-  const ops={eq:'=',neq:'≠',starts:'begint met',contains:'bevat',ncontains:'bevat niet',exists:'is ingevuld'};
+  const ops={eq:'=',neq:'≠',starts:'begint met',contains:'bevat',ncontains:'bevat niet',exists:'is ingevuld',concrete:'is beton (C..)'};
   $('filterTbl').innerHTML='<tr><th>Eigenschap</th><th>Voorwaarde</th><th>Waarde</th><th></th></tr>'+
     s.filters.map((f,i)=>`<tr data-fr="${i}"><td><input data-ff="prop" value="${esc(f.prop)}"></td>
       <td><select data-ff="op">${Object.entries(ops).map(([k,v])=>`<option value="${k}"${f.op===k?' selected':''}>${v}</option>`).join('')}</select></td>
@@ -910,8 +943,8 @@ $('fileIn').onchange=async e=>{
     const st=JSON.parse(await f.text());
     if(!st.sequence) throw new Error('geen planningsbestand');
     if(!(await ask('Huidige planning vervangen door “'+f.name+'”?'))) return;
-    S=Object.assign(freshState(), st); delete S.project; S.settings=Object.assign(clone(DEFAULTS), st.settings||{});
-    await relinkRuntimeIds(); save(); renderAll(); toast('Planning geladen');
+    S=restoreState(st);
+    await relinkRuntimeIds(); await updateWeights(); save(); renderAll(); toast('Planning geladen');
   }catch(err){ toast('Kon bestand niet lezen: '+err.message); }
   e.target.value='';
 };
